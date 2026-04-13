@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Квиз: Навигатор по РЭС и ЦАКИК</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <style>
+    body { background:#f8fafc; }
+    .fade-in { animation: fadeIn 0.4s ease-in forwards; }
+    @keyframes fadeIn { from { opacity:0; transform:translateY(10px);} to { opacity:1; transform:translateY(0);} }
+    .hidden-step { display:none !important; }
+    .term-highlight {
+      color:#0d9488; border-bottom:2px dotted #0d9488; cursor:help; position:relative; font-weight:600;
+      outline:none; caret-color:transparent;
+    }
+    .term-highlight:focus { outline:none; }
+    .term-tooltip { display:none !important; }
+    .glossary-floating-tooltip {
+      visibility:hidden; opacity:0; position:fixed; top:0; left:0; transform:none;
+      background:#1e293b; color:#fff; padding:12px 16px; border-radius:10px; font-size:13px; font-weight:400;
+      width:280px; max-width:calc(100vw - 24px); z-index:10000; transition:opacity .18s ease, visibility .18s ease;
+      box-shadow:0 10px 20px rgba(0,0,0,.18); line-height:1.45; pointer-events:none; text-align:left;
+    }
+    .glossary-floating-tooltip.is-visible { visibility:visible; opacity:1; }
+    .question-card {
+      background:#1e293b; color:#fff; border-radius:24px; padding:2rem; margin-bottom:2rem;
+      box-shadow:0 20px 25px -5px rgba(0,0,0,.08);
+    }
+    .answer-btn { transition:all .2s ease; border:2px solid #e2e8f0; }
+    .answer-btn:hover { border-color:#0d9488; background-color:#f0fdfa; transform:translateY(-1px); }
+    .answer-btn.selected { border-color:#0d9488; background-color:#f0fdfa; box-shadow:0 0 0 1px #0d9488; }
+    .pdf-sheet {
+      width: 794px; min-height: 1123px; box-sizing:border-box; background:#fff; color:#0f172a;
+      font-family: Arial, sans-serif; padding:42px 46px;
+    }
+    .pdf-chip { display:inline-block; padding:6px 12px; background:#ccfbf1; color:#115e59; border-radius:999px; font-size:12px; font-weight:700; letter-spacing:.03em; text-transform:uppercase; }
+    .pdf-card-dark { background:#0f172a; color:#fff; border-radius:24px; padding:24px 26px; }
+    .pdf-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+    .pdf-topic { border:1px solid #dbe5ef; background:#f8fafc; border-radius:16px; padding:14px 14px 12px; }
+    .pdf-topic-title { font-size:14px; font-weight:700; color:#0f172a; margin-bottom:4px; }
+    .pdf-topic-desc { font-size:12px; line-height:1.4; color:#475569; }
+  </style>
+</head>
+<body class="p-4 md:p-10 text-slate-800 antialiased">
+
+  <div id="app-container" class="max-w-3xl mx-auto bg-white rounded-3xl shadow-xl overflow-hidden border border-slate-200">
+    <div id="screen-start" class="p-10 md:p-20 text-center bg-slate-900 text-white fade-in">
+      <div class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-slate-800 border border-slate-700 text-sm font-semibold tracking-wide text-teal-300 mb-8">
+        РЭС-2026 × ЦАКИК-2026
+      </div>
+      <h1 class="text-4xl md:text-5xl font-black mb-6 leading-tight">
+        Два события. Общие площадки.<br>Один шанс не перепутать главное.
+      </h1>
+      <p class="text-slate-300 text-xl mb-10 max-w-2xl mx-auto leading-relaxed">
+        Короткий обучающий квиз для журналистов и блогеров, которые будут освещать климатические события в Центральной Азии.
+      </p>
+      <div class="bg-slate-800/70 border border-slate-700 rounded-3xl p-6 md:p-8 mb-10 text-left max-w-2xl mx-auto">
+        <p class="text-sm uppercase tracking-widest text-teal-300 font-bold mb-3">За 3–5 минут вы:</p>
+        <ul class="list-disc pl-5 text-slate-300 space-y-2 leading-relaxed">
+          <li>проверите, что знаете о двух событиях: РЭС-26 и ЦАКИК-26;</li>
+          <li>поймете, какие темы вам профессионально ближе;</li>
+          <li>получите подсказку, как спланировать свой маршрут и контент без потери фокуса.</li>
+        </ul>
+      </div>
+      <button onclick="startQuiz()" class="px-10 py-5 bg-teal-500 hover:bg-teal-600 text-white font-bold rounded-2xl transition-all transform hover:scale-[1.02] shadow-xl text-xl">
+        Начать
+      </button>
+    </div>
+
+    <div id="screen-quiz" class="hidden-step p-8 md:p-12 fade-in">
+      <div class="flex justify-between items-center mb-6 gap-4">
+        <span id="question-counter" class="text-teal-700 font-bold text-sm tracking-widest uppercase"></span>
+        <div class="w-36 bg-slate-100 h-2 rounded-full overflow-hidden shrink-0">
+          <div id="progress-bar" class="bg-teal-500 h-full transition-all duration-500" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <div class="question-card">
+        <h2 id="question-text" class="text-xl md:text-2xl font-bold leading-snug"></h2>
+      </div>
+
+      <div id="answers-container" class="space-y-4 mb-8"></div>
+
+      <div id="feedback-container" class="hidden-step p-6 rounded-2xl mb-8 border-l-8 fade-in"></div>
+
+      <button id="next-btn" onclick="nextQuestion()" class="hidden-step w-full py-5 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-2xl transition-all shadow-lg flex items-center justify-center text-lg">
+        <span id="next-btn-text">Следующий вопрос</span>
+        <svg class="w-5 h-5 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M13 7l5 5m0 0l-5 5m5-5H6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+      </button>
+    </div>
+
+    <div id="screen-result" class="hidden-step p-8 md:p-12 fade-in">
+      <div class="text-center mb-10">
+        <p class="text-teal-600 font-bold uppercase tracking-widest text-xs mb-2">Ваш редакционный профиль:</p>
+        <h2 id="result-title" class="text-4xl font-black text-slate-900 mb-6"></h2>
+        <p id="result-desc" class="text-slate-600 text-lg leading-relaxed max-w-3xl mx-auto"></p>
+      </div>
+
+      <div class="bg-slate-900 text-white rounded-3xl p-8 mb-10 shadow-2xl">
+        <h3 class="text-xl font-bold mb-6 flex items-center">
+          <span class="bg-teal-500 w-1.5 h-6 mr-4 rounded-full"></span>
+          Рекомендуемая стратегия поведения:
+        </h3>
+        <ul id="result-tips" class="space-y-4 text-slate-300"></ul>
+      </div>
+
+      <div class="mb-12">
+        <h3 class="text-2xl font-bold mb-8 text-center text-slate-900">Какие сессии и темы вам особенно стоит смотреть</h3>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4" id="result-sessions"></div>
+      </div>
+
+      <div class="flex flex-col sm:flex-row gap-4">
+        <button onclick="downloadPDF()" class="flex-1 py-5 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-2xl transition-all shadow-lg flex items-center justify-center text-lg">
+          Скачать результат в PDF
+        </button>
+        <button onclick="restartQuiz()" class="px-8 py-5 border-2 border-slate-200 hover:bg-slate-50 text-slate-500 font-bold rounded-2xl transition-all">Пройти заново</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const glossary = {
+      'ЦАКИК': 'Центрально-Азиатская конференция по вопросам изменения климата.',
+      'ЦАКИК-2026': 'Центрально-Азиатская конференция по вопросам изменения климата 2026 года.',
+      'РЭС': 'Региональный экологический саммит стран Центральной Азии.',
+      'РЭС-2026': 'Региональный экологический саммит стран Центральной Азии 2026 года.',
+      'ОНУВ': 'Определяемые на национальном уровне вклады: национальные климатические обязательства стран.',
+      'ОНУВ 3.0': 'Новое поколение национальных климатических планов, которое страны готовят к следующему циклу международных обязательств.',
+      'One Health': 'Подход «Единое здоровье», который рассматривает здоровье людей, животных и экосистем как взаимосвязанную систему.',
+      'RESILAND': 'Инициатива по восстановлению устойчивых ландшафтов и деградированных земель.',
+      'CAWEP': 'Программа водно-энергетического сотрудничества в Центральной Азии.',
+      'климатфинансированию': 'Механизмы и источники денег на климатические меры: фонды, бюджеты, кредиты, гранты, инвестиции.',
+      'климатическое финансирование': 'Механизмы и источники денег на климатические меры: фонды, бюджеты, кредиты, гранты, инвестиции.',
+      'адаптации': 'Меры, которые помогают людям, инфраструктуре и экономике приспосабливаться к последствиям изменения климата.',
+      'адаптация': 'Меры, которые помогают людям, инфраструктуре и экономике приспосабливаться к последствиям изменения климата.'
+    };
+
+    const questions = [
+      {
+        text: "Что точнее всего описывает разницу между РЭС-2026 и ЦАКИК-2026?",
+        answers: [
+          {
+            text: "Они об одном и том же, просто для разных стран.",
+            scores: { big_picture: 0 },
+            feedbackTitle: "Не совсем так.",
+            feedbackText: "Страны те же, фокус разный. РЭС — это зонтик и заявления высокого уровня. ЦАКИК — специализированная климатическая платформа, где обсуждают, как именно эти заявления выполнять.",
+            feedbackColor: "border-orange-500 bg-orange-50 text-orange-800"
+          },
+          {
+            text: "РЭС — это политическая рамка, а ЦАКИК — фокус на климатической политике, адаптации и практике.",
+            scores: { big_picture: 1, practical_solutions: 1 },
+            feedbackTitle: "В точку.",
+            feedbackText: "РЭС дает общую повестку устойчивого будущего. На ЦАКИК идут за фактурой для контента: деньгами, проектами, ОНУВ и конкретными механизмами адаптации.",
+            feedbackColor: "border-teal-500 bg-teal-50 text-teal-800"
+          },
+          {
+            text: "ЦАКИК — это просто сайд-ивент большого РЭС.",
+            scores: { big_picture: 0 },
+            feedbackTitle: "Частая ошибка.",
+            feedbackText: "ЦАКИК — самостоятельная и исторически более ранняя площадка. Воспринимайте ее как источник фактуры и экспертов, которых вы не найдете на парадных пленарках.",
+            feedbackColor: "border-orange-500 bg-orange-50 text-orange-800"
+          }
+        ]
+      },
+      {
+        text: "Зачем журналисту идти на сессии ЦАКИК, если все министры и главы делегаций выступают на РЭС?",
+        answers: [
+          {
+            text: "Потому что там декларации превращаются в бюджеты, проекты и ОНУВ.",
+            scores: { practical_solutions: 1, human_angle: 1 },
+            feedbackTitle: "Верно.",
+            feedbackText: "Журналисту важны обе части. РЭС дает новостные заголовки первого дня. ЦАКИК дает темы для аналитики, интервью и объяснительной журналистики.",
+            feedbackColor: "border-teal-500 bg-teal-50 text-teal-800"
+          },
+          {
+            text: "Особо незачем, если нужна только политическая новость-молния.",
+            scores: { big_picture: 1 },
+            feedbackTitle: "Логично, но с риском.",
+            feedbackText: "Если ваша цель — только выдать молнию про открытие, РЭС хватит. Но если нужен эксклюзивный ракурс или ответ на вопрос «на чьи деньги банкет», без ЦАКИК не обойтись.",
+            feedbackColor: "border-slate-400 bg-slate-50 text-slate-800"
+          }
+        ]
+      },
+      {
+        text: "Какой угол подачи чаще всего собирает охваты у вашей аудитории?",
+        answers: [
+          {
+            text: "«Кто, с кем и о чем договорился на высшем уровне».",
+            scores: { big_picture: 2 },
+            feedbackTitle: "Политический фокус.",
+            feedbackText: "Вам определенно стоит держать в фокусе пленарки РЭС. Но совет: берите экспертов с ЦАКИК, чтобы они расшифровали эти политические договоренности.",
+            feedbackColor: "border-slate-400 bg-slate-50 text-slate-800"
+          },
+          {
+            text: "«Как изменятся правила игры для бизнеса, тарифов и энергетики».",
+            scores: { practical_solutions: 2 },
+            feedbackTitle: "Экономический фокус.",
+            feedbackText: "Ваша золотая жила — сессии по климатфинансированию и обновлению ОНУВ на ЦАКИК.",
+            feedbackColor: "border-slate-400 bg-slate-50 text-slate-800"
+          },
+          {
+            text: "«Как это отразится на здоровье людей, доступе к воде и качестве воздуха».",
+            scores: { human_angle: 2 },
+            feedbackTitle: "Человеческий фокус.",
+            feedbackText: "Отличный ракурс. Обратите особое внимание на треки One Health и CAWEP — там климат переводят на язык базовых человеческих потребностей.",
+            feedbackColor: "border-slate-400 bg-slate-50 text-slate-800"
+          }
+        ]
+      },
+      {
+        text: "Вам поручили написать понятный материал про дефицит воды. Ваша стратегия на саммите?",
+        answers: [
+          {
+            text: "Пойду на главную пленарку, там точно упомянут воду.",
+            scores: { big_picture: 1 },
+            feedbackTitle: "Слишком общо.",
+            feedbackText: "На пленарке скажут, что проблема есть. Но как ее решать — расскажут на специализированных водно-энергетических сессиях.",
+            feedbackColor: "border-orange-500 bg-orange-50 text-orange-800"
+          },
+          {
+            text: "Целенаправленно сяду на сессии трека CAWEP.",
+            scores: { practical_solutions: 2, human_angle: 1 },
+            feedbackTitle: "Точный выстрел.",
+            feedbackText: "Программа водно-энергетического сотрудничества CAWEP — идеальное место для фактуры, цифр и экспертов.",
+            feedbackColor: "border-teal-500 bg-teal-50 text-teal-800"
+          },
+          {
+            text: "Найду в кулуарах трех экспертов и соберу мнения.",
+            scores: { route_strategist: 2 },
+            feedbackTitle: "Отличная полевая работа.",
+            feedbackText: "Экспертов для таких интервью проще всего ловить как раз возле залов, где идут тематические дискуссии ЦАКИК.",
+            feedbackColor: "border-slate-400 bg-slate-50 text-slate-800"
+          }
+        ]
+      },
+      {
+        text: "У вас есть всего полдня. Как распределите время?",
+        answers: [
+          {
+            text: "Останусь на РЭС, чтобы не пропустить ключевых ньюсмейкеров.",
+            scores: { big_picture: 2 },
+            feedbackTitle: "Тактика агентств.",
+            feedbackText: "Оправдано для новостников. Главное — быстро передать молнию в редакцию.",
+            feedbackColor: "border-slate-400 bg-slate-50 text-slate-800"
+          },
+          {
+            text: "Выберу 2 узкие сессии (например, по восстановлению ландшафтов) и сделаю один глубокий текст.",
+            scores: { practical_solutions: 1, human_angle: 1 },
+            feedbackTitle: "Тактика аналитика.",
+            feedbackText: "Глубокий текст живет дольше новости. Проекты типа RESILAND дают отличную фактуру «было/стало».",
+            feedbackColor: "border-slate-400 bg-slate-50 text-slate-800"
+          },
+          {
+            text: "15 минут на пленарке ради фото и цитаты, дальше — точечный поиск экспертов по заранее составленному списку.",
+            scores: { route_strategist: 2 },
+            feedbackTitle: "Мастер оптимизации.",
+            feedbackText: "Самый рациональный подход. Баланс между отметиться на событии и добыть уникальный контент.",
+            feedbackColor: "border-slate-400 bg-slate-50 text-slate-800"
+          }
+        ]
+      },
+      {
+        text: "Какой черновик заголовка вам профессионально ближе?",
+        answers: [
+          {
+            text: "«Страны Центральной Азии приняли новую резолюцию об устойчивости».",
+            scores: { big_picture: 2 },
+            feedbackTitle: "Официально и громко.",
+            feedbackText: "Хорошо для информагентств. Это типичный продукт участия в РЭС.",
+            feedbackColor: "border-slate-400 bg-slate-50 text-slate-800"
+          },
+          {
+            text: "«Как обновленные климатические планы (ОНУВ) изменят налоги и тарифы в регионе».",
+            scores: { practical_solutions: 2, route_strategist: 1 },
+            feedbackTitle: "Сложно, но крайне полезно.",
+            feedbackText: "Вы переводите бюрократию в деньги. Идеально для бизнес-аудитории. За ответами на этот вопрос — добро пожаловать на ЦАКИК.",
+            feedbackColor: "border-slate-400 bg-slate-50 text-slate-800"
+          },
+          {
+            text: "«Меньше воды, больше инфекций: как подход One Health поможет выжить в новом климате».",
+            scores: { human_angle: 2 },
+            feedbackTitle: "Цепляет за живое.",
+            feedbackText: "Отличный заход через страхи и базовые потребности. Трек по здравоохранению даст вам все нужные цифры для такого материала.",
+            feedbackColor: "border-slate-400 bg-slate-50 text-slate-800"
+          }
+        ]
+      },
+      {
+        text: "И последнее. Если честно, что вы больше всего любите делать на таких мероприятиях?",
+        answers: [
+          {
+            text: "Слушать глобальные тренды и фиксировать большие политические сдвиги.",
+            scores: { big_picture: 2 },
+            feedbackTitle: "Ваш масштаб понятен.",
+            feedbackText: "Вы мыслите крупными блоками. Давайте посмотрим на ваш итоговый профиль.",
+            feedbackColor: "border-teal-100 bg-teal-50 text-slate-800"
+          },
+          {
+            text: "Копаться в деталях: откуда деньги, как работает политика, что делают на земле.",
+            scores: { practical_solutions: 2 },
+            feedbackTitle: "Въедливость — ваш конек.",
+            feedbackText: "Вы не верите словам, вы верите бюджетам и технологиям. Смотрим результат.",
+            feedbackColor: "border-teal-100 bg-teal-50 text-slate-800"
+          },
+          {
+            text: "Искать человеческие истории и парадоксы за скучными графиками.",
+            scores: { human_angle: 2 },
+            feedbackTitle: "Журналистика лиц.",
+            feedbackText: "Вам важен человек, а не углеродный след сам по себе. Переходим к результату.",
+            feedbackColor: "border-teal-100 bg-teal-50 text-slate-800"
+          },
+          {
+            text: "Оптимизировать время: собрать максимум разной фактуры, чтобы на месяц хватило.",
+            scores: { route_strategist: 2 },
+            feedbackTitle: "Рациональность 80 уровня.",
+            feedbackText: "Саммит для вас — это шахматная доска. Идем смотреть профиль.",
+            feedbackColor: "border-teal-100 bg-teal-50 text-slate-800"
+          }
+        ]
+      }
+    ];
+
+    const profiles = {
+      big_picture: {
+        title: "Ловец большой повестки",
+        desc: "Ваша сильная сторона — вы быстро видите политически значимые точки и масштабные сдвиги. Вы умеете ловить главные инфоповоды на лету.",
+        tips: [
+          "<b>Риск:</b> пропустить содержательные сессии, где рождаются настоящие, глубокие истории.",
+          "<b>Стратегия:</b> возьмите одну high-level пленарку РЭС для громкой новости.",
+          "<b>Баланс:</b> обязательно добавьте минимум две тематические панели ЦАКИК, чтобы показать, чем подкреплены политические заявления."
+        ],
+        sessions: [
+          { title: "Пленарки РЭС и high-level выступления", desc: "Ваш основной источник крупных заявлений, межгосударственных сигналов и формулировок для сильного новостного заголовка." },
+          { title: "Сессии ЦАКИК по климатфинансированию", desc: "Помогут ответить на вопрос, чем именно подкреплены политические обещания и кто платит за переход." },
+          { title: "Панели по ОНУВ 3.0", desc: "Нужны, чтобы перевести политические декларации в понятные обязательства, сроки и последствия." },
+          { title: "Кулуары после ключевых заседаний", desc: "Лучшее место, чтобы быстро взять короткий комментарий и расшифровать официальные заявления." }
+        ]
+      },
+      practical_solutions: {
+        title: "Охотник за практическими решениями",
+        desc: "Вы умеете искать там, где не только говорят, но и делают. Абстрактные декларации вас утомляют, вам нужны механизмы, бюджеты и кейсы.",
+        tips: [
+          "ЦАКИК — ваша главная площадка для сбора фактуры.",
+          "Смотрите трек <b>ОНУВ 3.0</b> — как климатические амбиции превращаются в налоги, регулирование и политику.",
+          "Изучите сессии <b>RESILAND</b> — там много конкретики на земле: что восстанавливают, как и на какие средства.",
+          "Ловите экспертов от профильных ведомств и Всемирного банка — они дадут цифры, которых нет в пресс-релизах."
+        ],
+        sessions: [
+          { title: "ОНУВ 3.0 и климатическая политика", desc: "Здесь появляется материал про правила игры: обязательства, инструменты, бюджеты и возможные экономические последствия." },
+          { title: "RESILAND и восстановление ландшафтов", desc: "Хороший источник конкретных проектных историй: что уже делается, на каких территориях и с каким эффектом." },
+          { title: "Сессии по климатическому финансированию", desc: "Нужны для материалов про инвестиции, стоимость перехода и распределение ресурсов." },
+          { title: "Экспертные панели Всемирного банка", desc: "Ищите их ради цифр, логики проектов и объяснений, как решения работают в реальности." }
+        ]
+      },
+      human_angle: {
+        title: "Переводчик сложного в человеческое",
+        desc: "Вы умеете сделать материал не только важным, но и читаемым. Вы, скорее всего, соберете сильный текст там, где климат перестает быть абстракцией.",
+        tips: [
+          "Ищите темы, где климат жестко связан с жизнью людей.",
+          "<b>CAWEP</b> — идеальный трек для сюжетов о том, почему вода и энергия становятся вопросом повседневной безопасности.",
+          "<b>One Health</b> — сильная связка климата и здоровья. Отличная тема для explainer-форматов и карточек.",
+          "Задавайте на сессиях один вопрос: «А как это почувствует обычный фермер, семья или горожанин через 3 года?»"
+        ],
+        sessions: [
+          { title: "One Health", desc: "Лучший трек для сюжетов о том, как изменение климата влияет на здоровье людей, экосистемы и риски заболеваний." },
+          { title: "CAWEP: вода и энергия", desc: "Дает понятный человеческий ракурс: доступ к воде, устойчивость инфраструктуры и напряжение вокруг ресурсов." },
+          { title: "Панели по адаптации", desc: "Подходят для материалов о том, как сообщества и города приспосабливаются к новым климатическим условиям." },
+          { title: "Кейсы с мест и истории практиков", desc: "Здесь вы найдете настоящих героев для текста, а не только цитаты чиновников." }
+        ]
+      },
+      route_strategist: {
+        title: "Стратег контент-маршрута",
+        desc: "Вы умеете не бегать по саммиту, как человек, потерявший Wi‑Fi и надежду. Вы заранее знаете, за чем идете, и цените свое время.",
+        tips: [
+          "Сделайте баланс: 1 пленарка для контекста, 2 прикладные сессии ЦАКИК и 2 заранее согласованных комментария.",
+          "Не пытайтесь успеть везде. Выберите <b>один главный трек</b> — например, вода, здоровье или зеленая экономика — и станьте в нем экспертом за эти дни.",
+          "Используйте кулуары ЦАКИК для записи short-video со спикерами среднего звена — они часто говорят откровеннее министров."
+        ],
+        sessions: [
+          { title: "Одна пленарка РЭС для общего контекста", desc: "Нужна, чтобы зафиксировать рамку события и взять обязательный новостной маркер." },
+          { title: "Две прикладные сессии ЦАКИК по выбранному треку", desc: "Выберите заранее только те панели, которые действительно работают на ваш будущий материал." },
+          { title: "Тематические панели по воде, здоровью или зеленой экономике", desc: "Лучший выбор для журналиста, который строит маршрут осознанно, а не реагирует хаотично." },
+          { title: "Кулуары и короткие экспертные включения", desc: "Используйте паузы между сессиями, чтобы быстро собрать дополнительную фактуру и цитаты." }
+        ]
+      }
+    };
+
+    let currentStep = 0;
+    let activeProfileKey = null;
+    let activeProfile = null;
+    let userScores = { big_picture: 0, practical_solutions: 0, human_angle: 0, route_strategist: 0 };
+
+    function escapeRegExp(string) {
+      return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+
+    function highlightTerms(text) {
+      const sortedTerms = Object.keys(glossary).sort((a, b) => b.length - a.length);
+      let result = text;
+      sortedTerms.forEach(term => {
+        const regex = new RegExp(`(^|[^\\wА-Яа-яЁё])(${escapeRegExp(term)})(?=[^\\wА-Яа-яЁё]|$)`, 'g');
+        result = result.replace(regex, (match, prefix, actual) => {
+          if (match.includes('term-highlight')) return match;
+          const tooltipText = glossary[term].replace(/"/g, '&quot;');
+          return `${prefix}<span class="term-highlight" data-tooltip="${tooltipText}">${actual}<span class="term-tooltip">${glossary[term]}</span></span>`;
+        });
+      });
+      return result;
+    }
+
+
+    let activeTooltipTerm = null;
+    let floatingTooltipEl = null;
+
+    function ensureFloatingTooltip() {
+      if (floatingTooltipEl) return floatingTooltipEl;
+      floatingTooltipEl = document.createElement('div');
+      floatingTooltipEl.id = 'glossary-floating-tooltip';
+      floatingTooltipEl.className = 'glossary-floating-tooltip';
+      document.body.appendChild(floatingTooltipEl);
+      return floatingTooltipEl;
+    }
+
+    function getTooltipText(termEl) {
+      if (!termEl) return '';
+      return termEl.getAttribute('data-tooltip') || '';
+    }
+
+    function hideAllTooltips() {
+      document.querySelectorAll('.term-highlight.is-active').forEach(el => {
+        el.classList.remove('is-active');
+      });
+      if (floatingTooltipEl) {
+        floatingTooltipEl.classList.remove('is-visible');
+        floatingTooltipEl.textContent = '';
+      }
+      activeTooltipTerm = null;
+    }
+
+    function positionTooltip(termEl) {
+      if (!termEl) return;
+      const tooltip = ensureFloatingTooltip();
+      const margin = 12;
+      const rect = termEl.getBoundingClientRect();
+
+      tooltip.textContent = getTooltipText(termEl);
+      tooltip.classList.add('is-visible');
+      tooltip.style.left = '0px';
+      tooltip.style.top = '0px';
+
+      const tooltipWidth = Math.min(tooltip.offsetWidth || 280, window.innerWidth - margin * 2);
+      const tooltipHeight = tooltip.offsetHeight || 80;
+
+      let left = rect.left;
+      if (left + tooltipWidth > window.innerWidth - margin) {
+        left = window.innerWidth - tooltipWidth - margin;
+      }
+      if (left < margin) left = margin;
+
+      let top = rect.bottom + 10;
+      const belowOverflows = top + tooltipHeight > window.innerHeight - margin;
+      if (belowOverflows) {
+        top = rect.top - tooltipHeight - 10;
+      }
+      if (top < margin) top = margin;
+
+      tooltip.style.left = `${Math.round(left)}px`;
+      tooltip.style.top = `${Math.round(top)}px`;
+    }
+
+    function bindGlossaryTooltips(root = document) {
+      root.querySelectorAll('.term-highlight').forEach(termEl => {
+        if (termEl.dataset.boundGlossary === '1') return;
+        termEl.dataset.boundGlossary = '1';
+
+        termEl.addEventListener('mouseenter', () => openGlossaryTooltip(termEl));
+        termEl.addEventListener('mouseleave', () => closeGlossaryTooltip(termEl));
+        termEl.addEventListener('click', (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (termEl.classList.contains('is-active')) {
+            closeGlossaryTooltip(termEl);
+          } else {
+            openGlossaryTooltip(termEl);
+          }
+        });
+      });
+    }
+
+    function startQuiz() {
+      document.getElementById('screen-start').classList.add('hidden-step');
+      document.getElementById('screen-quiz').classList.remove('hidden-step');
+      renderQuestion();
+    }
+
+    function renderQuestion() {
+      const q = questions[currentStep];
+      document.getElementById('progress-bar').style.width = `${(currentStep / questions.length) * 100}%`;
+      document.getElementById('question-counter').innerText = `Вопрос ${currentStep + 1} из ${questions.length}`;
+      document.getElementById('question-text').innerHTML = highlightTerms(q.text);
+
+      document.getElementById('next-btn-text').innerText = currentStep === questions.length - 1
+        ? "Перейти к результату"
+        : "Следующий вопрос";
+
+      const container = document.getElementById('answers-container');
+      container.innerHTML = '';
+      document.getElementById('feedback-container').classList.add('hidden-step');
+      document.getElementById('next-btn').classList.add('hidden-step');
+
+      q.answers.forEach((ans, idx) => {
+        const btn = document.createElement('button');
+        btn.className = "answer-btn w-full text-left p-6 rounded-2xl bg-white text-slate-700 font-medium shadow-sm leading-relaxed";
+        btn.innerHTML = highlightTerms(ans.text);
+        btn.onclick = () => selectAnswer(idx, btn);
+        container.appendChild(btn);
+      });
+
+      bindGlossaryTooltips(document.getElementById('screen-quiz'));
+    }
+
+    function selectAnswer(idx, btn) {
+      const ans = questions[currentStep].answers[idx];
+      for (const [k, v] of Object.entries(ans.scores)) {
+        userScores[k] += v;
+      }
+
+      document.querySelectorAll('.answer-btn').forEach(b => {
+        b.onclick = null;
+        b.classList.add('opacity-40');
+      });
+      btn.classList.remove('opacity-40');
+      btn.classList.add('selected');
+
+      const fb = document.getElementById('feedback-container');
+      fb.innerHTML = `<h4 class="font-bold mb-2 text-amber-900">${ans.feedbackTitle}</h4><p>${highlightTerms(ans.feedbackText)}</p>`;
+      fb.className = 'p-6 rounded-2xl mb-8 border-l-8 fade-in bg-orange-50 border-orange-500 text-amber-900';
+      fb.classList.remove('hidden-step');
+      bindGlossaryTooltips(fb);
+      document.getElementById('next-btn').classList.remove('hidden-step');
+      setTimeout(() => {
+        document.getElementById('next-btn').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }, 80);
+    }
+
+    function nextQuestion() {
+      currentStep++;
+      if (currentStep < questions.length) {
+        renderQuestion();
+      } else {
+        showResult();
+      }
+    }
+
+    function resolveWinningProfile() {
+      let maxScore = -1;
+      let winner = '';
+      const priority = ['big_picture', 'route_strategist', 'practical_solutions', 'human_angle'];
+      priority.forEach(key => {
+        if (userScores[key] > maxScore) {
+          maxScore = userScores[key];
+          winner = key;
+        }
+      });
+      return winner;
+    }
+
+    function showResult() {
+      activeProfileKey = resolveWinningProfile();
+      activeProfile = profiles[activeProfileKey];
+
+      document.getElementById('screen-quiz').classList.add('hidden-step');
+      document.getElementById('screen-result').classList.remove('hidden-step');
+
+      document.getElementById('result-title').innerText = activeProfile.title;
+      document.getElementById('result-desc').innerHTML = highlightTerms(activeProfile.desc);
+
+      document.getElementById('result-tips').innerHTML = activeProfile.tips.map(t => `
+        <li class="flex items-start">
+          <span class="text-teal-400 mr-3 mt-0.5 text-lg">•</span>
+          <span class="leading-relaxed">${highlightTerms(t)}</span>
+        </li>
+      `).join('');
+
+      document.getElementById('result-sessions').innerHTML = activeProfile.sessions.map(item => `
+        <div class="p-5 bg-slate-50 border border-slate-200 rounded-2xl shadow-sm">
+          <div class="font-bold text-slate-900 text-base mb-2">${highlightTerms(item.title)}</div>
+          <div class="text-slate-600 text-sm leading-relaxed">${highlightTerms(item.desc)}</div>
+        </div>
+      `).join('');
+
+      bindGlossaryTooltips(document.getElementById('screen-result'));
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function restartQuiz() {
+      currentStep = 0;
+      activeProfileKey = null;
+      activeProfile = null;
+      userScores = { big_picture: 0, practical_solutions: 0, human_angle: 0, route_strategist: 0 };
+      document.getElementById('screen-result').classList.add('hidden-step');
+      document.getElementById('screen-start').classList.remove('hidden-step');
+      document.getElementById('progress-bar').style.width = '0%';
+    }
+
+    function buildPdfContent() {
+      if (!activeProfile) return null;
+      const wrapper = document.createElement('div');
+      wrapper.className = 'pdf-sheet';
+
+      wrapper.innerHTML = `
+        <div style="text-align:center; margin-bottom:22px;">
+          <div class="pdf-chip">Персональный результат квиза</div>
+          <h1 style="font-size:30px; line-height:1.15; font-weight:700; margin:18px 0 8px;">Навигатор по РЭС и ЦАКИК</h1>
+          <div style="font-size:14px; color:#475569;">Итог для журналиста: профиль, стратегия и рекомендуемые сессии</div>
+        </div>
+
+        <section style="margin-bottom:22px;">
+          <div style="font-size:12px; color:#0f766e; font-weight:700; letter-spacing:.06em; text-transform:uppercase; margin-bottom:10px;">Ваш профиль</div>
+          <div style="border:1px solid #dbe5ef; border-radius:22px; padding:22px 24px; background:#ffffff;">
+            <h2 style="font-size:28px; line-height:1.15; margin:0 0 12px; font-weight:700;">${activeProfile.title}</h2>
+            <p style="font-size:15px; line-height:1.55; color:#475569; margin:0;">${stripHtml(activeProfile.desc)}</p>
+          </div>
+        </section>
+
+        <section style="margin-bottom:22px;">
+          <div class="pdf-card-dark">
+            <div style="font-size:22px; font-weight:700; margin-bottom:16px;">Рекомендуемая стратегия</div>
+            <ul style="margin:0; padding:0; list-style:none;">
+              ${activeProfile.tips.map(t => `
+                <li style="display:flex; align-items:flex-start; margin-bottom:12px; font-size:14px; line-height:1.5; color:#dbe5ef;">
+                  <span style="color:#2dd4bf; font-size:20px; line-height:1; margin-right:10px;">•</span>
+                  <span>${stripHtml(t)}</span>
+                </li>
+              `).join('')}
+            </ul>
+          </div>
+        </section>
+
+        <section>
+          <div style="font-size:22px; font-weight:700; margin-bottom:14px;">Сессии и темы, которые вам стоит смотреть</div>
+          <div class="pdf-grid">
+            ${activeProfile.sessions.map(item => `
+              <div class="pdf-topic">
+                <div class="pdf-topic-title">${stripHtml(item.title)}</div>
+                <div class="pdf-topic-desc">${stripHtml(item.desc)}</div>
+              </div>
+            `).join('')}
+          </div>
+        </section>
+
+        <div style="margin-top:22px; font-size:11px; line-height:1.4; color:#94a3b8; text-align:center;">
+          РЭС-2026 и ЦАКИК-2026 • подготовлено для журналистов, освещающих климатическую повестку в Центральной Азии
+        </div>
+      `;
+      return wrapper;
+    }
+
+    function stripHtml(html) {
+      const temp = document.createElement('div');
+      temp.innerHTML = html;
+      return temp.textContent || temp.innerText || '';
+    }
+
+    function openGlossaryTooltip(termEl) {
+      const text = getTooltipText(termEl);
+      if (!termEl || !text) return;
+      if (activeTooltipTerm && activeTooltipTerm !== termEl) {
+        activeTooltipTerm.classList.remove('is-active');
+      }
+      termEl.classList.add('is-active');
+      positionTooltip(termEl);
+      activeTooltipTerm = termEl;
+    }
+
+    function closeGlossaryTooltip(termEl) {
+      if (!termEl) return;
+      termEl.classList.remove('is-active');
+      if (activeTooltipTerm === termEl) {
+        if (floatingTooltipEl) {
+          floatingTooltipEl.classList.remove('is-visible');
+          floatingTooltipEl.textContent = '';
+        }
+        activeTooltipTerm = null;
+      }
+    }
+    document.addEventListener('click', (event) => {
+      const termEl = event.target.closest('.term-highlight');
+      if (termEl) return;
+      hideAllTooltips();
+      activeTooltipTerm = null;
+    });
+
+    window.addEventListener('resize', () => {
+      if (activeTooltipTerm) positionTooltip(activeTooltipTerm);
+    });
+
+    window.addEventListener('scroll', () => {
+      if (activeTooltipTerm) positionTooltip(activeTooltipTerm);
+    }, { passive: true });
+
+
+    function downloadPDF() {
+      const pdfContent = buildPdfContent();
+      if (!pdfContent) return;
+
+      const mount = document.createElement('div');
+      mount.style.position = 'fixed';
+      mount.style.left = '-99999px';
+      mount.style.top = '0';
+      mount.style.zIndex = '-1';
+      mount.appendChild(pdfContent);
+      document.body.appendChild(mount);
+
+      const opt = {
+        margin: [0, 0, 0, 0],
+        filename: `quiz-result-${activeProfileKey}.pdf`,
+        image: { type: 'jpeg', quality: 0.98 },
+        html2canvas: {
+          scale: 2,
+          useCORS: true,
+          backgroundColor: '#ffffff',
+          logging: false,
+          scrollX: 0,
+          scrollY: 0
+        },
+        jsPDF: {
+          unit: 'pt',
+          format: 'a4',
+          orientation: 'portrait'
+        },
+        pagebreak: { mode: ['avoid-all'] }
+      };
+
+      html2pdf()
+        .set(opt)
+        .from(pdfContent)
+        .save()
+        .then(() => mount.remove())
+        .catch(() => mount.remove());
+    }
+  </script>
+</body>
+</html>
